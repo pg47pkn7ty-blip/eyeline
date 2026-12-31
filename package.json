@@ -1,0 +1,10 @@
+{
+  "name": "eyeline",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/prompter.test.js",
+    "test:browser": "node tests/browser.test.js"
+  }
+}

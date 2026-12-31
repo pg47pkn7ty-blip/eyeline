@@ -58,7 +58,8 @@ test('learning uses the middle of the last three takes, so one odd take does not
 test('mic check', () => {
   assert.equal(p.micState([]), 'waiting');
   assert.equal(p.micState(hush(3)), 'silent');
-  assert.equal(p.micState([-44]), 'quiet');
+  assert.equal(p.micState([-100, -100]), 'dead');
+  assert.equal(p.micState([-50]), 'quiet');
   assert.equal(p.micState(speak(3)), 'good');
   assert.equal(p.micState([-3]), 'loud');
 });

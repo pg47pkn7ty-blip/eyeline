@@ -4,7 +4,6 @@ import { BITRATE, LEVEL_STEP, recordingPlan } from './prompter.js';
 
 const TYPES = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
 export const supported = () => Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
-export const isUpright = () => innerHeight >= innerWidth;
 
 export class Camera {
   constructor(video) { this.video = video; this.levels = []; this.stream = null; this.recorder = null; }
@@ -70,11 +69,11 @@ export class Camera {
   get recording() { return this.recorder?.state === 'recording'; }
 
   /** Starts recording. onpiece(part, blob) is called every second and once more at the end of each part. */
-  start({ redraw, onpiece }) {
+  start({ tall, redraw, onpiece }) {
     const drawn = this.drawnShape();
     if (!drawn) throw new Error('The camera has no picture yet. Wait a second, then try again.');
     const settings = this.stream.getVideoTracks()[0].getSettings();
-    const plan = recordingPlan({ tall: isUpright(), drawn, track: { width: settings.width, height: settings.height }, redraw });
+    const plan = recordingPlan({ tall, drawn, track: { width: settings.width, height: settings.height }, redraw });
     this.source = plan.mode === 'redraw' ? this.redraw(plan) : this.stream;
     this.onpiece = onpiece;
     this.part = -1;

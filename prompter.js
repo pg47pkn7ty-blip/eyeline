@@ -194,8 +194,9 @@ export function micState(levels) {
   const recent = levels.slice(-30).filter(Number.isFinite);
   if (!recent.length) return 'waiting';
   const peak = Math.max(...recent);
-  if (peak < -50) return 'silent';
-  if (peak < -38) return 'quiet';
+  if (peak < -80) return 'dead'; // even a silent room is louder than this
+  if (peak < -55) return 'silent';
+  if (peak < -45) return 'quiet';
   return peak > -6 ? 'loud' : 'good';
 }
 

@@ -213,6 +213,28 @@ const near = (px, i, [r, g, b]) => Math.abs(px[i] - r) < 40 && Math.abs(px[i + 1
   ok(/phone was turned/.test(await page.innerText('main')), 'turning the phone stops and saves');
   await t.context.close();
 }
+/* ---------- Turning like an iPhone: the page hears "resize" before the screen has its new shape, and nothing after ---------- */
+{
+  const t = await open('d');
+  const { page } = t;
+  await page.addInitScript(() => { addEventListener('resize', (event) => { if (!event.isEarly) event.stopImmediatePropagation(); }, true); });
+  await write(t, 'Turn', scriptText); await t.button('Open camera').click(); await page.waitForFunction(() => document.querySelector('video')?.videoWidth > 0); await t.wait(400);
+  const turn = async (width, height) => {
+    await page.evaluate(([w, h]) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, get: () => w }); Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => h });
+      const event = new Event('resize'); event.isEarly = true; dispatchEvent(event);
+    }, [width, height]);
+    await t.wait(60); await page.setViewportSize({ width, height }); await t.wait(1200);
+    return page.evaluate(() => { const f = document.querySelector('.frame').getBoundingClientRect(); const s = document.querySelector('.prompt').getBoundingClientRect(); const W = document.documentElement.clientWidth; const H = document.documentElement.clientHeight;
+      return { frame: [f.left, f.top, f.width, f.height].map(Math.round), prompt: [s.left, s.top, s.width, s.height].map(Math.round), inside: [f, s].every((r) => r.left >= -1 && r.top >= -1 && r.right <= W + 1 && r.bottom <= H + 1), ratio: f.width / f.height, area: (f.width * f.height) / (W * H), label: document.querySelector('.status').textContent }; });
+  };
+  for (const [width, height, ratio, label] of [[844, 390, 16 / 9, /YouTube/], [390, 844, 9 / 16, /Reel/], [844, 390, 16 / 9, /YouTube/], [390, 844, 9 / 16, /Reel/]]) {
+    const now = await turn(width, height);
+    ok(now.inside && Math.abs(now.ratio - ratio) < 0.01 && now.area > 0.7 && label.test(now.label), `turned to ${width}×${height}: picture and script fill the right place`, JSON.stringify(now));
+    if (width > height) await t.shot('15-turned'); else await t.shot('16-turned-back');
+  }
+  await t.context.close();
+}
 /* ---------- Silence, blocked camera, a wrongly turned file, Safari with bars ---------- */
 {
   ff('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono', '-t', '10', join(work, 'none.wav'));

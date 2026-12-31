@@ -2,7 +2,7 @@
 
 import * as p from './prompter.js';
 import * as db from './db.js';
-import { Camera, isUpright, supported } from './camera.js';
+import { Camera, supported } from './camera.js';
 
 /* ================= Small helpers ================= */
 
@@ -286,7 +286,7 @@ class Prompter {
 
 /* ================= Camera ================= */
 
-const MIC = { waiting: 'Mic starting', silent: 'Mic hears nothing', quiet: 'Too quiet', good: 'Mic good', loud: 'Too loud' };
+const MIC = { waiting: 'Mic starting', dead: 'Mic hears nothing', silent: 'Speak to test mic', quiet: 'Too quiet', good: 'Mic good', loud: 'Too loud' };
 const REASONS = {
   NotAllowedError: ['Camera and microphone are blocked', 'Open iPhone Settings, Apps, Safari, then set Camera and Microphone to Ask or Allow. Then try again.'],
   NotFoundError: ['No camera or microphone found', 'Eyeline needs both to record.'],
@@ -310,7 +310,7 @@ async function cameraView(id, current) {
   let beganAt = 0;
   let lock = null;
   let mics = [];
-  let wasUpright = isUpright();
+  let wasTall = true;
   const now = () => (performance.now() - started) / 1000;
   const recording = () => state === 'recording';
 
@@ -328,10 +328,12 @@ async function cameraView(id, current) {
   const time = h('span', { class: 'clock' }, '0:00');
   const paceText = h('span');
   root.style.height = '100%';
+  /** The shape of the screen as it is really laid out. While an iPhone turns, innerWidth and innerHeight change before the page does. */
+  const isTall = () => (root.isConnected && root.clientWidth ? root.clientHeight >= root.clientWidth : innerHeight >= innerWidth);
 
   function layout() {
     if (!stage.isConnected) return;
-    const tall = isUpright();
+    const tall = isTall();
     const angle = typeof window.orientation === 'number' ? window.orientation : screen.orientation?.angle ?? 0;
     const lens = p.lensSide({ tall, angle, lens: settings.lens });
     set.className = `set lens-${lens}`;
@@ -368,7 +370,7 @@ async function cameraView(id, current) {
   function drawDesk() {
     const on = recording();
     paceText.textContent = prompter.bullets ? 'Tap for next point' : `${settings.wpm} words a minute`;
-    const status = h('div', { class: 'status' }, on ? time : h('span', {}, isUpright() ? 'Reel 9:16' : 'YouTube 16:9'), mic, on && !prompter.bullets ? paceText : null);
+    const status = h('div', { class: 'status' }, on ? time : h('span', {}, isTall() ? 'Reel 9:16' : 'YouTube 16:9'), mic, on && !prompter.bullets ? paceText : null);
     const press = h('button', { type: 'button', class: `record${on ? ' on' : ''}`, 'aria-label': on ? 'Stop' : 'Record', disabled: state === 'saving', onclick: () => (on ? finish() : count()) });
     const left = on ? h('button', { type: 'button', class: 'clap', onclick: clap }, 'Clap') : h('button', { type: 'button', 'aria-label': 'Back', onclick: back }, icon('back'));
     let right;
@@ -392,7 +394,7 @@ async function cameraView(id, current) {
       prompter.bullets ? null : slider('Pace, words a minute', 'wpm', p.PACE, ''), slider('Text size', 'size', p.SIZE, ''), slider('Text width', 'width', p.WIDTH, '%'), slider('Dark background', 'dark', p.DARK, '%'),
       h('div', { class: 'row' }, 'Countdown'), counts,
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings.guides, onchange: (event) => { saveSettings({ guides: event.target.checked }); layout(); } }), 'Show framing guide'),
-      isUpright() ? null : h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings.lens === 'other', onchange: (event) => { saveSettings({ lens: event.target.checked ? 'other' : 'auto' }); layout(); } }), 'Lens is on the other side'),
+      isTall() ? null : h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings.lens === 'other', onchange: (event) => { saveSettings({ lens: event.target.checked ? 'other' : 'auto' }); layout(); } }), 'Lens is on the other side'),
       mics.length > 1 ? h('label', {}, 'Microphone', h('select', { onchange: async (event) => { await saveSettings({ mic: event.target.value }); open(); } }, mics.map((m) => h('option', { value: m.id, selected: m.id === settings.mic }, m.name)))) : null));
   }
 
@@ -421,15 +423,15 @@ async function cameraView(id, current) {
       bytes = [];
       const counts = [];
       const takeId = newId();
-      const plan = camera.start({ redraw: settings.redraw, onpiece: (part, blob) => {
+      const plan = camera.start({ tall: isTall(), redraw: settings.redraw, onpiece: (part, blob) => {
         bytes[part] = (bytes[part] || 0) + blob.size;
         const n = counts[part] = (counts[part] ?? -1) + 1;
         writes.push(db.putPiece(takeId, part, n, blob).catch(() => { camera.failed = [...(camera.failed || []), [part, n, blob]]; if (recording()) finish('The device is full, so recording stopped.'); }));
       } });
       started = performance.now();
-      wasUpright = isUpright();
+      wasTall = isTall();
       repeated = 0;
-      take = { id: takeId, scriptId: id, title: script.title || 'Untitled', at: Date.now(), script: script.text, mode: prompter.bullets ? 'bullets' : 'script', lines: prompter.lines, tall: wasUpright, width: plan.width, height: plan.height, method: plan.mode, mime: plan.mime,
+      take = { id: takeId, scriptId: id, title: script.title || 'Untitled', at: Date.now(), script: script.text, mode: prompter.bullets ? 'bullets' : 'script', lines: prompter.lines, tall: wasTall, width: plan.width, height: plan.height, method: plan.mode, mime: plan.mime,
         wpm: settings.wpm, seconds: 0, parts: [{ at: 0, seconds: 0, bytes: 0 }], marks: [], visits: [], cues: [], done: false };
       db.putTake(take).catch(() => {});
       state = 'recording';
@@ -512,21 +514,37 @@ async function cameraView(id, current) {
     }
   }
   camera.onlost = () => { if (recording()) finish('The camera or microphone was interrupted, so recording stopped.'); else if (state !== 'saving') { if (state === 'counting') cancelCount(); toast('The camera stopped.', 'Open again', open, true); } };
-  const resized = () => { if (recording() && isUpright() !== wasUpright) finish('The phone was turned, so recording stopped.'); layout(); if (state === 'idle') { closePanel(); drawDesk(); } };
+  let shown = null; // the shape the controls were last drawn for
+  const resized = () => {
+    const tall = isTall();
+    if (recording() && tall !== wasTall) finish('The phone was turned, so recording stopped.');
+    layout();
+    if (tall === shown) return;
+    shown = tall;
+    if (state === 'idle') { closePanel(); drawDesk(); }
+  };
+  // Measures again whenever the page really changes size, and a few times after a turn, because the reported angle can come late.
+  const watcher = new ResizeObserver(resized);
+  let later = [];
+  const turned = () => { later.forEach(clearTimeout); later = [0, 150, 400, 900].map((ms) => setTimeout(resized, ms)); };
   const hidden = () => { if (document.hidden) { if (state === 'counting') cancelCount(); if (recording()) finish('You left Eyeline, so recording stopped.'); } else { wake(); if (state === 'idle' && camera.stream?.getTracks().some((track) => track.readyState === 'ended')) open(); } };
-  addEventListener('resize', resized);
+  addEventListener('resize', turned);
+  addEventListener('orientationchange', turned);
   document.addEventListener('visibilitychange', hidden);
   leave = async () => {
     if (recording()) await finish();
     endCount();
-    removeEventListener('resize', resized);
+    removeEventListener('resize', turned);
+    removeEventListener('orientationchange', turned);
+    watcher.disconnect();
+    later.forEach(clearTimeout);
     document.removeEventListener('visibilitychange', hidden);
     prompter.close();
     camera.close();
     lock?.release().catch(() => {});
   };
   drawDesk();
-  requestAnimationFrame(() => { layout(); document.fonts?.ready.then(layout); });
+  requestAnimationFrame(() => { resized(); watcher.observe(root); watcher.observe(stage); document.fonts?.ready.then(layout); });
   open();
   return [root, probe];
 }

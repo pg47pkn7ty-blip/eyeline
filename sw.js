@@ -1,5 +1,5 @@
 // sw.js: keeps a full copy of the app on the device. Raise VERSION whenever any file changes.
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const CACHE = `eyeline-${VERSION}`;
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'db.js', 'camera.js', 'prompter.js', 'manifest.json', 'fonts/lexend.woff2',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
